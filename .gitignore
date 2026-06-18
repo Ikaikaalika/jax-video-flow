@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+venv/
+.env
+
+# Tooling caches
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.ipynb_checkpoints/
+
+# ML artifacts (keep the repo light — these are regenerated)
+data/
+checkpoints/
+outputs/
+samples/
+wandb/
+*.npy
+*.npz
+*.ckpt
+*.orbax-checkpoint*
+
+# OS
+.DS_Store

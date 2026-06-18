@@ -1,0 +1,28 @@
+# Starter config (Moving MNIST). Values are initial guesses to tune in training.
+seed: 0
+
+data:
+  name: moving_mnist
+  num_frames: 16
+  resolution: 64
+  latent: false          # set true once VAE latent caching lands
+
+model:
+  hidden_size: 384       # DiT-S scale (~30M params)
+  depth: 12
+  num_heads: 6
+  patch_size: 4
+
+train:
+  batch_size: 64
+  lr: 1.0e-4
+  warmup_steps: 1000
+  total_steps: 100000
+  bf16: true
+
+sharding:
+  model_parallel: 1      # 1 = pure data parallelism over all visible devices
+
+sample:
+  num_steps: 50          # Euler ODE steps
+  cfg_scale: 1.0
