@@ -67,7 +67,7 @@ src/jax_video_flow/
   benchmark.py   # strong-scaling harness + plot                        [done]
   eval.py        # temporal-consistency metrics + Frechet distance      [done]
 configs/
-  moving_mnist.yaml   # DiT-S scale, the real run
+  moving_mnist.yaml   # DiT-S width/depth (~45M params), the real run
   smoke.yaml          # tiny, trains in seconds — CI / quick checks
 tests/             # pytest suite (flow, model, data, train, sharding, eval)
 ```
