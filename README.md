@@ -77,10 +77,13 @@ tests/             # pytest suite (flow, model, data, train, sharding, eval)
 Designed to run on **free** hardware first, then prove GPU scaling cheaply —
 the JAX mesh code is identical across both:
 
-- **Develop + 8-device scaling:** Kaggle **TPU v3-8** (free).
+- **Develop + 8-device scaling:** Kaggle **TPU v3-8** (free) — see
+  **[docs/running-on-tpu.md](docs/running-on-tpu.md)** for a one-notebook run.
 - **NVIDIA validation run:** RunPod **4×A100** (~$5/hr) or **Modal** (free
   monthly credits). The headline artifact is a strong-scaling plot
-  (1→2→4→8 devices) for the *same* `shard_map` code on both TPU and GPU.
+  (1→2→4→8 devices) for the *same* `jax.jit`-sharded code (GSPMD automatic
+  partitioning) on both TPU and GPU. The draft writeup is in
+  **[docs/WRITEUP.md](docs/WRITEUP.md)**.
 
 ## Quickstart
 
