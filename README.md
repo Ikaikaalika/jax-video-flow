@@ -6,9 +6,13 @@
 ![Python](https://img.shields.io/badge/python-3.10%2B-blue.svg)
 ![JAX](https://img.shields.io/badge/JAX-flow--matching-orange.svg)
 
-> **Status: scaffolding — building in the open.** The flow-matching objective
-> and the device-mesh utilities are in and correct; the DiT backbone, data
-> pipeline, training loop, and eval land next. See the [roadmap](#roadmap).
+> **Status: end-to-end and tested on CPU.** The full pipeline — DiT backbone,
+> Moving-MNIST data, sharded training loop, ODE sampling, checkpointing,
+> scaling benchmark, and temporal eval — runs and is covered by tests. The
+> headline *TPU/GPU scaling numbers*, *FVD*, and the *writeup* need a real
+> accelerator run; those are built as runnable harnesses and flagged below
+> rather than faked. See [what runs today](#what-runs-today) and the
+> [roadmap](#roadmap).
 
 ## What this is
 
@@ -36,7 +40,7 @@ The goal is not SOTA — it's a clean, honest implementation that:
 - **Latent space** — a frozen VAE shrinks 64px×16-frame clips ~8× per side, so
   the whole thing trains on a single GPU or a free TPU.
 
-## Architecture (planned)
+## Architecture
 
 ```
 clip ──VAE.encode──▶ latents x1 ─┐
@@ -53,13 +57,18 @@ noise x0 ~ N(0,I) ───────────────┤  x_t = (1−t
 
 ```
 src/jax_video_flow/
-  flow.py        # rectified-flow objective + ODE sampler        [done]
-  sharding.py    # (data, model) device-mesh helpers             [done]
-  model.py       # DiT backbone, factorized space/time attention [next]
-  data.py        # VAE latent caching + Moving-MNIST/toy data    [next]
-  train.py       # sharded training loop + checkpointing         [next]
+  flow.py        # rectified-flow objective + Euler/Heun ODE samplers   [done]
+  sharding.py    # (data, model) device-mesh helpers                    [done]
+  model.py       # DiT backbone, adaLN-Zero, factorized space/time attn [done]
+  data.py        # Moving-MNIST generator (+ offline synthetic fallback)[done]
+  train.py       # sharded training loop, schedule, checkpointing       [done]
+  sample.py      # ODE sampling + tiled gif gallery (+ CLI)             [done]
+  benchmark.py   # strong-scaling harness + plot                        [done]
+  eval.py        # temporal-consistency metrics + Frechet distance      [done]
 configs/
-  moving_mnist.yaml
+  moving_mnist.yaml   # DiT-S scale, the real run
+  smoke.yaml          # tiny, trains in seconds — CI / quick checks
+tests/             # pytest suite (flow, model, data, train, sharding, eval)
 ```
 
 ## Compute plan
@@ -72,27 +81,78 @@ the JAX mesh code is identical across both:
   monthly credits). The headline artifact is a strong-scaling plot
   (1→2→4→8 devices) for the *same* `shard_map` code on both TPU and GPU.
 
-## Quickstart (planned)
+## Quickstart
 
 ```bash
-pip install -e .
-# pick the JAX build for your hardware:
+pip install -e ".[dev,viz]"        # CPU JAX + test/plot extras
+# for accelerators, also install the matching JAX build:
 #   TPU:  pip install -U "jax[tpu]" -f https://storage.googleapis.com/jax-releases/libtpu_releases.html
 #   CUDA: pip install -U "jax[cuda12]"
 
+# train (tiny config trains in seconds on CPU; --no-download uses synthetic data)
+python -m jax_video_flow.train --config configs/smoke.yaml --steps 500 \
+    --sample-every 250 --ckpt-every 500
+
+# sample a gif gallery from a checkpoint
+python -m jax_video_flow.sample --config configs/smoke.yaml \
+    --ckpt outputs/checkpoints --step 500 --out samples/grid.gif
+
+# evaluate temporal consistency vs. real data
+python -m jax_video_flow.eval --config configs/smoke.yaml \
+    --ckpt outputs/checkpoints --step 500
+
+# the real run:
 python -m jax_video_flow.train --config configs/moving_mnist.yaml
+```
+
+The same training code runs on 1 device, N-way data parallelism, or a 2-D
+`data × model` mesh — set `sharding.model_parallel` in the config. No GPU? You
+can exercise the multi-device paths on CPU by faking devices:
+
+```bash
+XLA_FLAGS=--xla_force_host_platform_device_count=8 \
+    python -m jax_video_flow.train --config configs/smoke.yaml --steps 50
+
+# strong-scaling sweep + plot (simulated devices on any machine)
+python -m jax_video_flow.benchmark --config configs/smoke.yaml \
+    --sweep 1,2,4,8 --out outputs/scaling.json --plot outputs/scaling.png
+```
+
+## What runs today
+
+| Component | Status | Notes |
+|---|---|---|
+| Flow-matching objective + Euler/Heun samplers | ✅ tested | |
+| DiT backbone (adaLN-Zero, factorized attn) | ✅ tested | overfits a single batch |
+| Moving-MNIST data | ✅ tested | real digits or offline synthetic fallback |
+| Sharded training loop + checkpointing | ✅ tested | identical loss on 1 / 8-way DP / 4×2 mesh |
+| ODE sampling → gif gallery | ✅ tested | |
+| Temporal-consistency eval | ✅ tested | motion / jerk / flicker / Frechet proxy |
+| Strong-scaling **numbers** | ⏳ harness ready | needs a real TPU/GPU run for meaningful speedup |
+| **FVD** | ⏳ hook | Frechet machinery done; needs a pretrained I3D extractor |
+| VAE latent caching | ⏳ hook | not needed at 64px Moving MNIST; pixel mode is the path |
+| Writeup + ablation | ⏳ pending | depends on the accelerator run |
+
+### Testing
+
+```bash
+pytest -m "not slow"   # fast unit tests
+pytest                 # + overfit, training, and 8-device (simulated) checks
 ```
 
 ## Roadmap
 
 - [x] Repo scaffold, flow-matching objective, sharding helpers
-- [ ] DiT backbone (patchify + factorized spatial/temporal attention)
-- [ ] VAE latent caching + Moving MNIST / bouncing-balls dataset
-- [ ] Single-device training loop + ODE sampling
-- [ ] Multi-device sharding: data-parallel, then 2-D (data×model)
-- [ ] Strong-scaling benchmark (1→2→4→8) + plot
-- [ ] FVD + temporal-consistency eval, sample gallery
-- [ ] Writeup with one honest ablation
+- [x] DiT backbone (patchify + factorized spatial/temporal attention)
+- [x] Moving-MNIST dataset (real digits + offline synthetic fallback)
+- [x] Single-device training loop + ODE sampling + checkpointing
+- [x] Multi-device sharding: data-parallel, then 2-D (data×model) — CPU-verified
+- [x] Strong-scaling benchmark harness (1→2→4→8) + plot
+- [x] Temporal-consistency eval + sample gallery
+- [ ] Strong-scaling numbers on a real TPU/GPU (harness ready)
+- [ ] FVD (Frechet machinery done; needs a pretrained I3D extractor)
+- [ ] VAE latent caching (hook in place; not needed at 64px)
+- [ ] Writeup with one honest ablation (after the accelerator run)
 
 ## References
 
