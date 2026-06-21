@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from jax_video_flow.benchmark import benchmark_step, plot_scaling
+from jax_video_flow.benchmark import benchmark_step, plot_scaling, run_subset_sweep
 
 SMOKE_CFG = dict(
     seed=0,
@@ -20,6 +20,15 @@ def test_benchmark_step_returns_sane_metrics():
     assert m["steps_per_s"] > 0
     assert m["clips_per_s"] == round(m["steps_per_s"] * m["batch_size"], 2)
     assert m["data_parallel"] * m["model_parallel"] == m["devices"]
+
+
+def test_subset_sweep_skips_counts_above_available():
+    # On the test machine (1 CPU device) a 1,2,4 sweep yields only the n=1 run;
+    # larger counts are skipped rather than erroring.
+    import jax
+
+    results = run_subset_sweep(SMOKE_CFG, [1, 2, 4], steps=3, warmup=1)
+    assert [r["devices"] for r in results] == [n for n in (1, 2, 4) if n <= jax.device_count()]
 
 
 def test_plot_scaling_writes_png(tmp_path):

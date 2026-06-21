@@ -43,11 +43,13 @@ from .sharding import make_mesh
 from .train import create_train_state, load_config, make_optimizer, make_train_step, state_sharding_like
 
 
-def benchmark_step(cfg: dict, steps: int = 50, warmup: int = 10) -> dict:
-    """Time the jitted train step on the currently visible devices.
+def benchmark_step(cfg: dict, steps: int = 50, warmup: int = 10, n_devices: int | None = None) -> dict:
+    """Time the jitted train step on the visible devices (or the first ``n_devices``).
 
     Data generation is excluded: one batch is reused across steps so the
-    measurement reflects step *compute*, not host-side data loading.
+    measurement reflects step *compute*, not host-side data loading. ``n_devices``
+    builds the mesh over a device *subset* for an in-process scaling sweep on a
+    fixed accelerator (e.g. 1/2/4/8 cores of a TPU v3-8).
     """
     train_cfg, model_cfg = cfg["train"], cfg["model"]
     model_parallel = int(cfg["sharding"]["model_parallel"])
@@ -56,8 +58,10 @@ def benchmark_step(cfg: dict, steps: int = 50, warmup: int = 10) -> dict:
     frames = int(cfg["data"]["num_frames"])
     batch_size = int(train_cfg["batch_size"])
 
-    mesh = make_mesh(model_parallel)
+    devs = jax.devices()[:n_devices] if n_devices else None
+    mesh = make_mesh(model_parallel, devices=devs)
     data_parallel = mesh.shape["data"]
+    n_mesh = data_parallel * model_parallel
     if batch_size % data_parallel:
         raise ValueError(f"batch_size {batch_size} not divisible by data axis {data_parallel}")
 
@@ -91,7 +95,7 @@ def benchmark_step(cfg: dict, steps: int = 50, warmup: int = 10) -> dict:
 
     steps_per_s = steps / elapsed
     return {
-        "devices": jax.device_count(),
+        "devices": int(n_mesh),
         "data_parallel": int(data_parallel),
         "model_parallel": model_parallel,
         "batch_size": batch_size,
@@ -103,8 +107,27 @@ def benchmark_step(cfg: dict, steps: int = 50, warmup: int = 10) -> dict:
     }
 
 
+def run_subset_sweep(cfg: dict, device_counts, steps: int, warmup: int) -> list[dict]:
+    """In-process sweep over device *subsets* -- for a real accelerator (TPU/GPU).
+
+    Use this on a fixed multi-core device (e.g. a TPU v3-8) where you can't
+    relaunch the process with fewer cores; each entry uses the first ``n`` devices.
+    """
+    available = jax.device_count()
+    results = []
+    for n in device_counts:
+        if n > available:
+            print(f"[sweep] skip devices={n} (only {available} visible)")
+            continue
+        res = benchmark_step(cfg, steps=steps, warmup=warmup, n_devices=n)
+        results.append(res)
+        print(f"[sweep] devices={res['devices']:2d}  {res['steps_per_s']:7.2f} steps/s  "
+              f"{res['clips_per_s']:8.1f} clips/s")
+    return results
+
+
 def run_sweep(config_path: str, device_counts, steps: int, warmup: int) -> list[dict]:
-    """Re-run the benchmark in a subprocess per simulated device count."""
+    """Re-run the benchmark in a subprocess per *simulated* device count (CPU)."""
     results = []
     for n in device_counts:
         env = {**os.environ, "XLA_FLAGS": f"--xla_force_host_platform_device_count={n}"}
@@ -157,12 +180,18 @@ def main():
     ap.add_argument("--config", required=True)
     ap.add_argument("--steps", type=int, default=50)
     ap.add_argument("--warmup", type=int, default=10)
-    ap.add_argument("--sweep", default=None, help="comma-separated simulated device counts, e.g. 1,2,4,8")
+    ap.add_argument("--sweep", default=None,
+                    help="CPU: simulated device counts via subprocess, e.g. 1,2,4,8")
+    ap.add_argument("--device-sweep", default=None,
+                    help="accelerator: in-process sweep over device subsets, e.g. 1,2,4,8")
     ap.add_argument("--out", default=None, help="write results JSON here")
     ap.add_argument("--plot", default=None, help="write a scaling PNG here (implies a sweep)")
     args = ap.parse_args()
 
-    if args.sweep:
+    if args.device_sweep:
+        counts = [int(x) for x in args.device_sweep.split(",")]
+        results = run_subset_sweep(load_config(args.config), counts, args.steps, args.warmup)
+    elif args.sweep:
         counts = [int(x) for x in args.sweep.split(",")]
         results = run_sweep(args.config, counts, args.steps, args.warmup)
     else:

@@ -34,6 +34,13 @@ def test_make_mesh_rejects_indivisible_model_parallel():
         make_mesh(model_parallel=bad)
 
 
+def test_make_mesh_over_device_subset():
+    import jax
+
+    mesh = make_mesh(model_parallel=1, devices=jax.devices()[:1])
+    assert mesh.shape["data"] == 1 and mesh.shape["model"] == 1
+
+
 def test_batch_and_replicate_specs():
     mesh = make_mesh(model_parallel=1)
     assert shard_batch(mesh).spec == P("data")

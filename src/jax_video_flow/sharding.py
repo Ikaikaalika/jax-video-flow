@@ -19,23 +19,28 @@ from jax.sharding import Mesh, NamedSharding
 from jax.sharding import PartitionSpec as P
 
 
-def make_mesh(model_parallel: int = 1) -> Mesh:
-    """Build a ``(data, model)`` device mesh over all visible devices.
+def make_mesh(model_parallel: int = 1, devices=None) -> Mesh:
+    """Build a ``(data, model)`` device mesh.
 
     Args:
         model_parallel: size of the model-parallel axis. The data-parallel axis
             takes the remaining devices. With 8 devices, ``model_parallel=1``
             gives 8-way data parallelism; ``model_parallel=2`` gives a 4x2 mesh.
+        devices: explicit device list to build the mesh over (defaults to all
+            visible devices). Passing a subset -- e.g. ``jax.devices()[:n]`` --
+            lets a strong-scaling sweep use 1/2/4/8 cores of a fixed TPU v3-8
+            within a single process, where you can't relaunch with fewer cores.
 
     Returns:
         A :class:`jax.sharding.Mesh` with axis names ``("data", "model")``.
     """
-    n = jax.device_count()
+    devs = list(devices) if devices is not None else jax.devices()
+    n = len(devs)
     if n % model_parallel != 0:
         raise ValueError(f"{n} devices not divisible by model_parallel={model_parallel}")
     data_parallel = n // model_parallel
-    devices = mesh_utils.create_device_mesh((data_parallel, model_parallel))
-    return Mesh(devices, axis_names=("data", "model"))
+    mesh_devices = mesh_utils.create_device_mesh((data_parallel, model_parallel), devices=devs)
+    return Mesh(mesh_devices, axis_names=("data", "model"))
 
 
 def shard_batch(mesh: Mesh) -> NamedSharding:
