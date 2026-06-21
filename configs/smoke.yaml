@@ -1,0 +1,30 @@
+# Tiny config for fast end-to-end runs, benchmarks, and CI smoke tests.
+# Trains in seconds on CPU; not meant to produce good samples.
+seed: 0
+
+data:
+  name: moving_mnist
+  num_frames: 8
+  resolution: 32
+  num_digits: 2
+  latent: false
+
+model:
+  hidden_size: 64
+  depth: 2
+  num_heads: 4
+  patch_size: 4
+
+train:
+  batch_size: 16
+  lr: 5.0e-4
+  warmup_steps: 20
+  total_steps: 500
+  bf16: false
+
+sharding:
+  model_parallel: 1
+
+sample:
+  num_steps: 20
+  cfg_scale: 1.0

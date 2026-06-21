@@ -36,6 +36,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8.0", "ruff>=0.5"]
+viz = ["matplotlib>=3.7"]  # strong-scaling + ablation plots
 
 [project.urls]
 Homepage = "https://github.com/Ikaikaalika/jax-video-flow"
