@@ -2,6 +2,7 @@
 
 **A tiny latent video flow-matching model in JAX — built to be correct, readable, and sharded across TPUs and GPUs.**
 
+[![CI](https://github.com/Ikaikaalika/jax-video-flow/actions/workflows/ci.yml/badge.svg)](https://github.com/Ikaikaalika/jax-video-flow/actions/workflows/ci.yml)
 ![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)
 ![Python](https://img.shields.io/badge/python-3.10%2B-blue.svg)
 ![JAX](https://img.shields.io/badge/JAX-flow--matching-orange.svg)
