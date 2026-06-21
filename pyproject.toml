@@ -21,7 +21,6 @@ dependencies = [
   "jax>=0.4.30",
   "flax>=0.8",
   "optax>=0.2",
-  "orbax-checkpoint>=0.5",
   "numpy>=1.26",
   "einops>=0.7",
   "pyyaml>=6.0",

@@ -80,3 +80,23 @@ def euler_sample(apply_fn, params, x0: jax.Array, num_steps: int = 50) -> jax.Ar
 
     x1, _ = jax.lax.scan(step, x0, jnp.arange(num_steps, dtype=jnp.float32))
     return x1
+
+
+def heun_sample(apply_fn, params, x0: jax.Array, num_steps: int = 50) -> jax.Array:
+    """Integrate the flow ODE with Heun's method (2nd-order; two evals per step).
+
+    More accurate than :func:`euler_sample` for the same step count -- it averages
+    the velocity at the start and at the Euler-predicted end of each step. Like
+    Euler, it is exact for a constant velocity field.
+    """
+    dt = 1.0 / num_steps
+
+    def step(x, i):
+        t0 = jnp.full((x.shape[0],), i * dt)
+        t1 = jnp.full((x.shape[0],), (i + 1) * dt)
+        v0 = apply_fn(params, x, t0)
+        v1 = apply_fn(params, x + dt * v0, t1)  # predictor at the step's end
+        return x + dt * 0.5 * (v0 + v1), None
+
+    x1, _ = jax.lax.scan(step, x0, jnp.arange(num_steps, dtype=jnp.float32))
+    return x1
