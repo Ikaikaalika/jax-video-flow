@@ -8,7 +8,8 @@ data:
   latent: false          # set true once VAE latent caching lands
 
 model:
-  hidden_size: 384       # DiT-S scale (~30M params)
+  hidden_size: 384       # DiT-S width/depth; ~45M params here (factorized
+                         # spatial+temporal attention adds blocks vs. image DiT-S)
   depth: 12
   num_heads: 6
   patch_size: 4
