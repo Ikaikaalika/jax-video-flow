@@ -46,3 +46,12 @@ packages = ["src/jax_video_flow"]
 
 [tool.ruff]
 line-length = 100
+
+[tool.ruff.lint]
+# E731: the `apply_fn = lambda p, x, t: model.apply(...)` idiom is the documented
+# way to bind a Flax module to the flow objective (see flow.py); keep it.
+ignore = ["E731"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["slow: marks slower tests (deselect with '-m \"not slow\"')"]
